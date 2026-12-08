@@ -76,6 +76,21 @@ Run these in `frontend/`:
 | `npm run format`       | Formats the code with Prettier                                     |
 | `npm run format:check` | Checks the code is formatted, without changing it                  |
 
+## AWS ECS and CloudFront deployment
+
+The recommended production topology uses ECS Fargate for the API, RDS MySQL for application data, S3 for uploaded files, and CloudFront for the React frontend.
+
+- ECS runs two backend tasks behind an Application Load Balancer.
+- Parameter Store SecureString supplies database credentials and `APP_SECRET` to ECS.
+- CloudFront serves the frontend from private S3 storage over HTTPS.
+- `/api/*` and `/health` are forwarded through CloudFront to the backend ALB.
+- GitHub Actions checks pull requests and deploys merges to `main`.
+- Authentication login, registration, and password-change endpoints are rate limited.
+
+This setup intentionally stops at the first five CA2 production stages: tests/CI, ECS deployment, CloudFront frontend, observability-ready infrastructure, and authentication rate limiting. Autoscaling and load testing, dashboards, and alerts are not included in this implementation scope.
+
+Follow [deploy/ECS-DEPLOYMENT.md](deploy/ECS-DEPLOYMENT.md) for setup and one-off database tasks. The legacy EC2 scripts remain under `deploy/` but are not the recommended CA2 deployment.
+
 ## Try the API
 
 `backend/openapi.yaml` is an OpenAPI spec of all of the endpoints. Import it into a REST API client like Postman to get a request for each one.
