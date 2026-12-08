@@ -21,6 +21,16 @@ const config = {
 
   MAX_UPLOAD_MB: Number(process.env.MAX_UPLOAD_MB) || 50,
 
+  // Authentication endpoint rate limits. Each auth task has its own process-local store.
+  AUTH_RATE_LIMIT_WINDOW_MS:
+    Number(process.env.AUTH_RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
+  AUTH_LOGIN_RATE_LIMIT: Number(process.env.AUTH_LOGIN_RATE_LIMIT) || 10,
+  AUTH_REGISTER_RATE_LIMIT: Number(process.env.AUTH_REGISTER_RATE_LIMIT) || 5,
+  AUTH_PASSWORD_CHANGE_RATE_LIMIT:
+    Number(process.env.AUTH_PASSWORD_CHANGE_RATE_LIMIT) || 5,
+  REGISTER_RATE_LIMIT_WINDOW_MS:
+    Number(process.env.REGISTER_RATE_LIMIT_WINDOW_MS) || 60 * 60 * 1000,
+
   // "local" or "s3"
   STORAGE_DRIVER: process.env.STORAGE_DRIVER || "local",
   UPLOAD_DIR: process.env.UPLOAD_DIR || "./uploads",

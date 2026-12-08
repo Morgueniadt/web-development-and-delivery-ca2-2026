@@ -13,6 +13,9 @@ import {
 
 const app = express();
 
+// ECS receives traffic through CloudFront and the ALB, both of which are trusted proxies.
+app.set("trust proxy", 1);
+
 // Security middleware
 app.use(helmet());
 

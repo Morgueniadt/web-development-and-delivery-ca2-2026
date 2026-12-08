@@ -4,6 +4,11 @@ import { validate } from "../middleware/validate.middleware.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
 import { upload } from "../services/storage.service.js";
 import {
+  registerRateLimiter,
+  loginRateLimiter,
+  passwordChangeRateLimiter,
+} from "../middleware/rateLimit.middleware.js";
+import {
   registerSchema,
   loginSchema,
   updateMeSchema,
@@ -12,8 +17,13 @@ import {
 
 const router = Router();
 
-router.post("/register", validate(registerSchema), authController.register);
-router.post("/login", validate(loginSchema), authController.login);
+router.post(
+  "/register",
+  registerRateLimiter,
+  validate(registerSchema),
+  authController.register,
+);
+router.post("/login", loginRateLimiter, validate(loginSchema), authController.login);
 
 // These need a logged in user, so they use requireAuth
 router.get("/me", requireAuth, authController.getMe);
@@ -26,6 +36,7 @@ router.patch(
 router.put(
   "/me/password",
   requireAuth,
+  passwordChangeRateLimiter,
   validate(changePasswordSchema),
   authController.changePassword,
 );
