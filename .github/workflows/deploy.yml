@@ -66,7 +66,10 @@ jobs:
         run: |
           TASK_DEF=$(aws ecs describe-task-definition --task-definition "$ECS_TASK_DEFINITION" --query 'taskDefinition' --output json)
           MIGRATION_DEF=$(echo "$TASK_DEF" | python3 -c 'import json,sys,os; d=json.load(sys.stdin); d.pop("taskDefinitionArn",None); d.pop("revision",None); d.pop("status",None); d.pop("requiresAttributes",None); d.pop("compatibilities",None); d.pop("registeredAt",None); d.pop("registeredBy",None); c=d["containerDefinitions"][0]; c["image"]=os.environ["IMAGE"]; c["command"]=["node","db/migrate.js"]; print(json.dumps(d))')
-          MIGRATION_ARN=$(echo "$MIGRATION_DEF" | aws ecs register-task-definition --cli-input-json file:///dev/stdin --query 'taskDefinition.taskDefinitionArn' --output text)
+          TASK_DEF_FILE=$(mktemp)
+          trap 'rm -f "$TASK_DEF_FILE"' EXIT
+          printf '%s' "$MIGRATION_DEF" > "$TASK_DEF_FILE"
+          MIGRATION_ARN=$(aws ecs register-task-definition --cli-input-json "file://$TASK_DEF_FILE" --query 'taskDefinition.taskDefinitionArn' --output text)
           TASK_ARN=$(aws ecs run-task --cluster "$ECS_CLUSTER" --task-definition "$MIGRATION_ARN" --launch-type FARGATE --network-configuration "awsvpcConfiguration={subnets=[$ECS_SUBNET_IDS],securityGroups=[$ECS_TASK_SECURITY_GROUP],assignPublicIp=ENABLED}" --query 'tasks[0].taskArn' --output text)
           if [ -z "$TASK_ARN" ] || [ "$TASK_ARN" = "None" ]; then
             echo "::error::ECS did not start the migration task. Check ECS service events and task networking."
@@ -88,7 +91,10 @@ jobs:
         run: |
           TASK_DEF=$(aws ecs describe-task-definition --task-definition "$ECS_TASK_DEFINITION" --query 'taskDefinition' --output json)
           UPDATED=$(echo "$TASK_DEF" | python3 -c 'import json,sys,os; d=json.load(sys.stdin); d.pop("taskDefinitionArn",None); d.pop("revision",None); d.pop("status",None); d.pop("requiresAttributes",None); d.pop("compatibilities",None); d.pop("registeredAt",None); d.pop("registeredBy",None); d["containerDefinitions"][0]["image"]=os.environ["IMAGE"]; d["containerDefinitions"][0]["command"]=["node","src/server.js"]; print(json.dumps(d))')
-          NEW_ARN=$(echo "$UPDATED" | aws ecs register-task-definition --cli-input-json file:///dev/stdin --query 'taskDefinition.taskDefinitionArn' --output text)
+          TASK_DEF_FILE=$(mktemp)
+          trap 'rm -f "$TASK_DEF_FILE"' EXIT
+          printf '%s' "$UPDATED" > "$TASK_DEF_FILE"
+          NEW_ARN=$(aws ecs register-task-definition --cli-input-json "file://$TASK_DEF_FILE" --query 'taskDefinition.taskDefinitionArn' --output text)
           aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$NEW_ARN" --force-new-deployment --deployment-configuration "deploymentCircuitBreaker={enable=true,rollback=true}" >/dev/null
           aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
 
