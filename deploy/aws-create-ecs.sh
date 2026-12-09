@@ -4,17 +4,22 @@ set -euo pipefail
 REGION="${AWS_REGION:-eu-west-1}"
 NAME_PREFIX="${NAME_PREFIX:-dropbox}"
 BACKEND_IMAGE="${BACKEND_IMAGE:?Set BACKEND_IMAGE}"
-DB_HOST="${DB_HOST:?Set DB_HOST}"
-DB_USER="${DB_USER:?Set DB_USER}"
+DB_HOST="${DB_HOST:"app-db.c3ekm4kgik5g.eu-west-1.rds.amazonaws.com"}"
+DB_USER="${DB_USER:"admin"}"
 DB_PASSWORD="${DB_PASSWORD:?Set DB_PASSWORD}"
 DB_NAME="${DB_NAME:-app_db}"
 DB_PORT="${DB_PORT:-3306}"
 APP_SECRET="${APP_SECRET:?Set APP_SECRET}"
 PUBLIC_URL="${PUBLIC_URL:?Set PUBLIC_URL, for example https://app.example.com}"
-S3_BUCKET="${S3_BUCKET:?Set S3_BUCKET}"
-VPC_ID="${VPC_ID:?Set VPC_ID}"
+S3_BUCKET="${S3_BUCKET:?Set S3_BUCKET to your uploads bucket name}"
+VPC_ID="${VPC_ID:?Set VPC_ID to the VPC ID containing ECS and RDS}"
 SUBNET_IDS="${SUBNET_IDS:?Set two comma-separated subnet IDs}"
 CERTIFICATE_ARN="${CERTIFICATE_ARN:-}"
+
+if [[ "$DB_HOST" =~ [[:space:]] ]]; then
+  echo "DB_HOST must be an RDS endpoint hostname without whitespace." >&2
+  exit 1
+fi
 
 AWS="aws --region $REGION"
 CLUSTER_NAME="${NAME_PREFIX}-cluster"
@@ -54,52 +59,106 @@ EXECUTION_ROLE_ARN=$($AWS iam get-role --role-name "$EXECUTION_ROLE" --query 'Ro
 TASK_ROLE_ARN=$($AWS iam get-role --role-name "$TASK_ROLE" --query 'Role.Arn' --output text)
 
 ACCOUNT_ID=$($AWS sts get-caller-identity --query Account --output text)
-LOG_STREAM_PREFIX="ecs"
 
-cat > /tmp/${NAME_PREFIX}-task-definition.json <<JSON
-{
-  "family":"$TASK_FAMILY",
-  "networkMode":"awsvpc",
-  "requiresCompatibilities":["FARGATE"],
-  "cpu":"512",
-  "memory":"1024",
-  "executionRoleArn":"$EXECUTION_ROLE_ARN",
-  "taskRoleArn":"$TASK_ROLE_ARN",
-  "containerDefinitions":[{
-    "name":"$CONTAINER_NAME",
-    "image":"$BACKEND_IMAGE",
-    "essential":true,
-    "portMappings":[{"containerPort":3000,"protocol":"tcp"}],
-    "command":["sh","-c","node db/migrate.js && node src/server.js"],
-    "environment":[
-      {"name":"NODE_ENV","value":"production"},
-      {"name":"PORT","value":"3000"},
-      {"name":"DB_HOST","value":"$DB_HOST"},
-      {"name":"DB_PORT","value":"$DB_PORT"},
-      {"name":"DB_USER","value":"$DB_USER"},
-      {"name":"DB_NAME","value":"$DB_NAME"},
-      {"name":"API_URL","value":"$PUBLIC_URL"},
-      {"name":"CORS_ORIGIN","value":"$PUBLIC_URL"},
-      {"name":"STORAGE_DRIVER","value":"s3"},
-      {"name":"S3_BUCKET","value":"$S3_BUCKET"},
-      {"name":"AWS_REGION","value":"$REGION"},
-      {"name":"AUTH_RATE_LIMIT_WINDOW_MS","value":"900000"},
-      {"name":"AUTH_LOGIN_RATE_LIMIT","value":"10"},
-      {"name":"AUTH_REGISTER_RATE_LIMIT","value":"5"},
-      {"name":"AUTH_PASSWORD_CHANGE_RATE_LIMIT","value":"5"},
-      {"name":"REGISTER_RATE_LIMIT_WINDOW_MS","value":"3600000"}
+TASK_DEFINITION_FILE="/tmp/${NAME_PREFIX}-task-definition.json"
+TASK_FAMILY="$TASK_FAMILY" \
+CONTAINER_NAME="$CONTAINER_NAME" \
+BACKEND_IMAGE="$BACKEND_IMAGE" \
+EXECUTION_ROLE_ARN="$EXECUTION_ROLE_ARN" \
+TASK_ROLE_ARN="$TASK_ROLE_ARN" \
+DB_HOST="$DB_HOST" \
+DB_PORT="$DB_PORT" \
+DB_USER="$DB_USER" \
+DB_NAME="$DB_NAME" \
+PUBLIC_URL="$PUBLIC_URL" \
+S3_BUCKET="$S3_BUCKET" \
+REGION="$REGION" \
+ACCOUNT_ID="$ACCOUNT_ID" \
+NAME_PREFIX="$NAME_PREFIX" \
+python3 - "$TASK_DEFINITION_FILE" <<'PY'
+import json
+import os
+import sys
+
+db_host = os.environ["DB_HOST"]
+if any(character.isspace() or ord(character) < 32 for character in db_host):
+    raise SystemExit("DB_HOST must be an RDS endpoint hostname without whitespace")
+
+task_family = os.environ["TASK_FAMILY"]
+region = os.environ["REGION"]
+account_id = os.environ["ACCOUNT_ID"]
+name_prefix = os.environ["NAME_PREFIX"]
+
+definition = {
+    "family": task_family,
+    "networkMode": "awsvpc",
+    "requiresCompatibilities": ["FARGATE"],
+    "cpu": "512",
+    "memory": "1024",
+    "executionRoleArn": os.environ["EXECUTION_ROLE_ARN"],
+    "taskRoleArn": os.environ["TASK_ROLE_ARN"],
+    "containerDefinitions": [
+        {
+            "name": os.environ["CONTAINER_NAME"],
+            "image": os.environ["BACKEND_IMAGE"],
+            "essential": True,
+            "portMappings": [{"containerPort": 3000, "protocol": "tcp"}],
+            "command": ["sh", "-c", "node db/migrate.js && node src/server.js"],
+            "environment": [
+                {"name": "NODE_ENV", "value": "production"},
+                {"name": "PORT", "value": "3000"},
+                {"name": "DB_HOST", "value": db_host},
+                {"name": "DB_PORT", "value": os.environ["DB_PORT"]},
+                {"name": "DB_USER", "value": os.environ["DB_USER"]},
+                {"name": "DB_NAME", "value": os.environ["DB_NAME"]},
+                {"name": "API_URL", "value": os.environ["PUBLIC_URL"]},
+                {"name": "CORS_ORIGIN", "value": os.environ["PUBLIC_URL"]},
+                {"name": "STORAGE_DRIVER", "value": "s3"},
+                {"name": "S3_BUCKET", "value": os.environ["S3_BUCKET"]},
+                {"name": "AWS_REGION", "value": region},
+                {"name": "AUTH_RATE_LIMIT_WINDOW_MS", "value": "900000"},
+                {"name": "AUTH_LOGIN_RATE_LIMIT", "value": "10"},
+                {"name": "AUTH_REGISTER_RATE_LIMIT", "value": "5"},
+                {"name": "AUTH_PASSWORD_CHANGE_RATE_LIMIT", "value": "5"},
+                {"name": "REGISTER_RATE_LIMIT_WINDOW_MS", "value": "3600000"},
+            ],
+            "secrets": [
+                {
+                    "name": "DB_PASSWORD",
+                    "valueFrom": f"arn:aws:ssm:{region}:{account_id}:parameter/{name_prefix}/DB_PASSWORD",
+                },
+                {
+                    "name": "APP_SECRET",
+                    "valueFrom": f"arn:aws:ssm:{region}:{account_id}:parameter/{name_prefix}/APP_SECRET",
+                },
+            ],
+            "healthCheck": {
+                "command": [
+                    "CMD-SHELL",
+                    "wget -qO- http://localhost:3000/health >/dev/null || exit 1",
+                ],
+                "interval": 30,
+                "timeout": 5,
+                "retries": 3,
+                "startPeriod": 30,
+            },
+            "logConfiguration": {
+                "logDriver": "awslogs",
+                "options": {
+                    "awslogs-group": f"/ecs/{task_family}",
+                    "awslogs-region": region,
+                    "awslogs-stream-prefix": "ecs",
+                },
+            },
+        }
     ],
-    "secrets":[
-      {"name":"DB_PASSWORD","valueFrom":"arn:aws:ssm:${REGION}:${ACCOUNT_ID}:parameter/${NAME_PREFIX}/DB_PASSWORD"},
-      {"name":"APP_SECRET","valueFrom":"arn:aws:ssm:${REGION}:${ACCOUNT_ID}:parameter/${NAME_PREFIX}/APP_SECRET"}
-    ],
-    "healthCheck":{"command":["CMD-SHELL","wget -qO- http://localhost:3000/health >/dev/null || exit 1"],"interval":30,"timeout":5,"retries":3,"startPeriod":30},
-    "logConfiguration":{"logDriver":"awslogs","options":{"awslogs-group":"/ecs/$TASK_FAMILY","awslogs-region":"$REGION","awslogs-stream-prefix":"ecs"}}
-  }]
 }
-JSON
 
-TASK_DEF_ARN=$($AWS ecs register-task-definition --cli-input-json file:///tmp/${NAME_PREFIX}-task-definition.json --query 'taskDefinition.taskDefinitionArn' --output text)
+with open(sys.argv[1], "w", encoding="utf-8") as task_file:
+    json.dump(definition, task_file)
+PY
+
+TASK_DEF_ARN=$($AWS ecs register-task-definition --cli-input-json "file://${TASK_DEFINITION_FILE}" --query 'taskDefinition.taskDefinitionArn' --output text)
 
 ALB_SG_NAME="${NAME_PREFIX}-alb-sg"
 TASK_SG_NAME="${NAME_PREFIX}-ecs-tasks-sg"
@@ -123,8 +182,8 @@ else
   $AWS elbv2 create-listener --load-balancer-arn "$ALB_ARN" --protocol HTTP --port 80 --default-actions Type=forward,TargetGroupArn="$TARGET_GROUP_ARN" >/dev/null
 fi
 
-NETWORK_CONFIG="awsvpcConfiguration={subnets=${SUBNET_IDS},securityGroups=${TASK_SG_ID},assignPublicIp=ENABLED}"
-$AWS ecs create-service --cluster "$CLUSTER_NAME" --service-name "$SERVICE_NAME" --task-definition "$TASK_DEF_ARN" --desired-count 2 --launch-type FARGATE --network-configuration "$NETWORK_CONFIG" --load-balancers "targetGroupArn=$TARGET_GROUP_ARN,containerName=$CONTAINER_NAME,containerPort=3000" --deployment-circuit-breaker "enable=true,rollback=true" --deployment-controller "type=ECS" >/dev/null
+NETWORK_CONFIG="awsvpcConfiguration={subnets=[$SUBNET_IDS],securityGroups=[$TASK_SG_ID],assignPublicIp=ENABLED}"
+$AWS ecs create-service --cluster "$CLUSTER_NAME" --service-name "$SERVICE_NAME" --task-definition "$TASK_DEF_ARN" --desired-count 2 --launch-type FARGATE --network-configuration "$NETWORK_CONFIG" --load-balancers "targetGroupArn=$TARGET_GROUP_ARN,containerName=$CONTAINER_NAME,containerPort=3000" --deployment-configuration "deploymentCircuitBreaker={enable=true,rollback=true}" --deployment-controller "type=ECS" >/dev/null
 
 ALB_DNS=$($AWS elbv2 describe-load-balancers --load-balancer-arns "$ALB_ARN" --query 'LoadBalancers[0].DNSName' --output text)
 echo "Cluster: $CLUSTER_NAME"

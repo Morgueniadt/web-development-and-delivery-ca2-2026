@@ -3,10 +3,10 @@ set -euo pipefail
 
 REGION="${AWS_REGION:-eu-west-1}"
 NAME_PREFIX="${NAME_PREFIX:-dropbox}"
-BACKEND_IMAGE="${BACKEND_IMAGE:?Set BACKEND_IMAGE to the backend container image}"
-FRONTEND_IMAGE="${FRONTEND_IMAGE:?Set FRONTEND_IMAGE to the frontend container image}"
-DB_HOST="${DB_HOST:?Set DB_HOST to the production database endpoint}"
-DB_USER="${DB_USER:?Set DB_USER}"
+BACKEND_IMAGE="${BACKEND_IMAGE:"637901817106.dkr.ecr.eu-west-1.amazonaws.com/dropbox-backend:initial"}"
+FRONTEND_IMAGE="${FRONTEND_IMAGE:"637901817106.dkr.ecr.eu-west-1.amazonaws.com/dropbox-frontend:initial"}"
+DB_HOST="${DB_HOST:"app-db.c3ekm4kgik5g.eu-west-1.rds.amazonaws.com"}"
+DB_USER="${DB_USER:"admin"}"
 DB_PASSWORD="${DB_PASSWORD:?Set DB_PASSWORD}"
 DB_NAME="${DB_NAME:-app_db}"
 DB_PORT="${DB_PORT:-3306}"
@@ -166,3 +166,4 @@ ALB_DNS=$($AWS elbv2 describe-load-balancers --load-balancer-arns "$ALB_ARN" --q
 echo "Load balancer: $ALB_DNS"
 echo "Instance IDs: ${INSTANCE_IDS[*]}"
 echo "Target group: $TARGET_GROUP_ARN"
+
