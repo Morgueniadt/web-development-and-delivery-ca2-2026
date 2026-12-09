@@ -22,6 +22,9 @@ jobs:
       - name: Install backend dependencies
         run: npm ci
         working-directory: backend
+      - name: Backend tests
+        run: npm test
+        working-directory: backend
       - name: Backend lint
         run: npm run lint
         working-directory: backend
