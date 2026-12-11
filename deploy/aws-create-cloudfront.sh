@@ -17,7 +17,7 @@ AWS="aws --region $REGION"
 ACCOUNT_ID=$($AWS sts get-caller-identity --query Account --output text)
 BUCKET="${NAME_PREFIX}-frontend-${ACCOUNT_ID}"
 
-$AWS s3api create-bucket --bucket "$BUCKET" --region "$REGION" $([[ "$REGION" == "us-east-1" ]] || echo "--create-bucket-configuration LocationConstraint=$REGION") >/dev/null 2>&1 || true
+$AWS s3api create-bucket --bucket "$BUCKET" --region "$REGION" $([[ "$REGION" == "eu-west-1" ]] || echo "--create-bucket-configuration LocationConstraint=$REGION") >/dev/null 2>&1 || true
 $AWS s3api put-public-access-block --bucket "$BUCKET" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 
 rm -rf /tmp/${NAME_PREFIX}-frontend-build
@@ -27,7 +27,7 @@ docker cp "$CID:/usr/share/nginx/html/." /tmp/${NAME_PREFIX}-frontend-build
 docker rm "$CID" >/dev/null
 $AWS s3 sync /tmp/${NAME_PREFIX}-frontend-build s3://"$BUCKET" --delete
 
-OAC_ID=$(aws --region us-east-1 cloudfront create-origin-access-control --origin-access-control-config '{"Name":"'"$NAME_PREFIX"'-oac","Description":"Private S3 frontend origin","SigningProtocol":"sigv4","SigningBehavior":"always","OriginAccessControlOriginType":"s3"}' --query 'OriginAccessControl.Id' --output text 2>/dev/null || true)
+OAC_ID=$(aws --region eu-west-1 cloudfront create-origin-access-control --origin-access-control-config '{"Name":"'"$NAME_PREFIX"'-oac","Description":"Private S3 frontend origin","SigningProtocol":"sigv4","SigningBehavior":"always","OriginAccessControlOriginType":"s3"}' --query 'OriginAccessControl.Id' --output text 2>/dev/null || true)
 
 cat > /tmp/${NAME_PREFIX}-cloudfront.json <<JSON
 {
