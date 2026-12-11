@@ -102,7 +102,7 @@ jobs:
         env:
           FRONTEND_BUCKET: ${{ vars.FRONTEND_BUCKET }}
           CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
-          VITE_API_URL: /api
+          VITE_API_URL: ""
         run: |
           npm ci --prefix frontend
           npm run build --prefix frontend
