@@ -9,11 +9,13 @@ A file storage web app for storing files in the Cloud. Users can register, log i
 
 You need Node 24 and Docker.
 
-Start MySQL:
+Start the local services, including MySQL, Grafana, Loki, Tempo, and Prometheus:
 
 ```sh
 docker compose up -d
 ```
+
+Open Grafana at http://localhost:3001 and sign in with `admin` / `admin` (Grafana will ask you to change the password). The local observability datasources and dashboard are configured automatically.
 
 Then start the backend:
 
@@ -30,6 +32,7 @@ npm run dev
 ```
 
 The API restarts by itself when you change a file in `backend/`.
+The backend sends structured JSON logs to stdout and, when `LOKI_URL` is set in `backend/.env`, forwards them to local Loki. `backend/.env.example` also enables local traces to Tempo and exposes metrics for Prometheus to scrape. Request logs include the method, path, status, duration, request ID, and trace/span IDs. See [observability/README.md](observability/README.md) for dashboard use, error tracing, Grafana Cloud setup, CloudWatch panels, and email alert instructions.
 
 In another terminal, start the frontend:
 
@@ -87,9 +90,11 @@ The recommended production topology uses ECS Fargate for the API, RDS MySQL for 
 - GitHub Actions checks pull requests and deploys merges to `main`.
 - Authentication login, registration, and password-change endpoints are rate limited.
 
-This setup intentionally stops at the first five CA2 production stages: tests/CI, ECS deployment, CloudFront frontend, observability-ready infrastructure, and authentication rate limiting. Autoscaling and load testing, dashboards, and alerts are not included in this implementation scope.
+Normal application releases do not require running an AWS script from your computer. The GitHub Actions workflow in `.github/workflows/deploy.yml` deploys automatically when changes are pushed to `main` (including a merge) and can also be started from the Actions tab with **Run workflow**. It builds and pushes the backend image, runs database migrations as an ECS task, updates the ECS service, uploads the frontend to S3, and invalidates CloudFront.
 
-Follow [deploy/ECS-DEPLOYMENT.md](deploy/ECS-DEPLOYMENT.md) for setup and one-off database tasks. The legacy EC2 scripts remain under `deploy/` but are not the recommended CA2 deployment.
+AWS provisioning, one-off-task, and teardown shell scripts have been removed from this repository. Normal application releases use the GitHub Actions workflow only. The database seed has already been run; the seed command deletes existing application data and should not be run again against production.
+
+The observability code and Grafana Cloud setup guide are in [observability/](observability/). CloudWatch Logs remain available through ECS. To send production traces, metrics, and logs to Grafana Cloud, configure the ECS task-definition environment and secrets as documented there. The dashboard, AWS CloudWatch datasource, and email alerts require Grafana Cloud/AWS account setup and have not been provisioned by this repository.
 
 ## Try the API
 
