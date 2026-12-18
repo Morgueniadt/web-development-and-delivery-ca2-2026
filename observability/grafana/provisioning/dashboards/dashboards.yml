@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: Dropbox API
+    orgId: 1
+    folder: Dropbox API
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards
