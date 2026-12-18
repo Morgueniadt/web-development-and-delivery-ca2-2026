@@ -10,11 +10,16 @@ import {
   unknownEndpoint,
   errorHandler,
 } from "./middleware/error.middleware.js";
+import { requestLogger } from "./middleware/requestLogger.middleware.js";
+import { requestMetrics } from "./middleware/requestMetrics.middleware.js";
 
 const app = express();
 
 // ECS receives traffic through CloudFront and the ALB, both of which are trusted proxies.
 app.set("trust proxy", 1);
+
+app.use(requestLogger);
+app.use(requestMetrics);
 
 // Security middleware
 app.use(helmet());

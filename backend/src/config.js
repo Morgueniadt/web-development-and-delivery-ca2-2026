@@ -3,6 +3,11 @@
 const config = {
   NODE_ENV: process.env.NODE_ENV || "development",
   PORT: Number(process.env.PORT) || 3000,
+  LOG_LEVEL: process.env.LOG_LEVEL || "info",
+  LOKI_URL: process.env.LOKI_URL,
+  LOKI_USERNAME: process.env.LOKI_USERNAME,
+  LOKI_PASSWORD: process.env.LOKI_PASSWORD,
+  LOKI_TENANT_ID: process.env.LOKI_TENANT_ID,
 
   DB_HOST: process.env.DB_HOST,
   DB_PORT: Number(process.env.DB_PORT) || 3306,

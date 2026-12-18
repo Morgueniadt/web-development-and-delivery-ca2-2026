@@ -1,5 +1,7 @@
+import { context, SpanStatusCode, trace } from "@opentelemetry/api";
 import multer from "multer";
 import config from "../config.js";
+import logger from "../logger.js";
 
 // Any URL that did not match a route
 export function unknownEndpoint(_req, res) {
@@ -7,7 +9,7 @@ export function unknownEndpoint(_req, res) {
 }
 
 // Any error thrown in a route ends up here
-export function errorHandler(err, _req, res, _next) {
+export function errorHandler(err, req, res, _next) {
   // Errors from Multer while uploading. Multer has already removed any files it saved.
   if (err instanceof multer.MulterError) {
     if (err.code === "LIMIT_FILE_SIZE") {
@@ -26,7 +28,13 @@ export function errorHandler(err, _req, res, _next) {
   const status = err.status || 500;
 
   if (status >= 500 || !err.message) {
-    console.error(err);
+    const span = trace.getSpan(context.active());
+    span?.recordException(err);
+    span?.setStatus({
+      code: SpanStatusCode.ERROR,
+      message: err.message || "Internal server error",
+    });
+    (req.log || logger).error({ err, status_code: status }, "Request failed");
     return res.status(status).json({ error: "Internal server error" });
   }
 

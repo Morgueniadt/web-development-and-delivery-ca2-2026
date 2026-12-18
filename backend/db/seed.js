@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 import config from "../src/config.js";
+import logger from "../src/logger.js";
 import { db, pool } from "../src/db.js";
 import { users, files } from "../src/schema.js";
 import * as storageService from "../src/services/storage.service.js";
@@ -56,11 +57,14 @@ const mimeTypes = {
   ".csv": "text/csv",
 };
 
-console.log(`Deleting all data in ${config.DB_NAME}...`);
+logger.warn(
+  { database: config.DB_NAME },
+  "Starting destructive sample-data reset",
+);
 // __drizzle_migrations is where Drizzle records which migrations have run
 await pool.query("DROP TABLE IF EXISTS files, users, __drizzle_migrations");
 
-console.log("Creating the tables...");
+logger.info("Creating database tables");
 await migrate(db, { migrationsFolder: "db/migrations" });
 
 // Files in a local uploads folder would be left over from last time, so empty it.
@@ -74,9 +78,12 @@ if (config.STORAGE_DRIVER === "local") {
   }
 }
 
-console.log(
-  `Adding users, and their files to ${config.STORAGE_DRIVER} storage...`,
+logger.info(
+  { storage_driver: config.STORAGE_DRIVER },
+  "Adding sample users and files",
 );
+let filesCreated = 0;
+
 for (const user of sampleUsers) {
   const [newUser] = await db
     .insert(users)
@@ -88,7 +95,6 @@ for (const user of sampleUsers) {
       password_hash: await bcrypt.hash(user.password, 10),
     })
     .$returningId();
-  console.log(`  ${user.email} / ${user.password}`);
 
   for (const name of user.files) {
     const buffer = await fs.readFile(path.join(sampleFilesDir, name));
@@ -105,10 +111,13 @@ for (const user of sampleUsers) {
       size_bytes: buffer.length,
       is_starred: user.starred.includes(name),
     });
-    console.log(`    ${name}`);
+    filesCreated += 1;
   }
 }
 
-console.log("Done.");
+logger.info(
+  { users_created: sampleUsers.length, files_created: filesCreated },
+  "Sample data created",
+);
 
 await pool.end();

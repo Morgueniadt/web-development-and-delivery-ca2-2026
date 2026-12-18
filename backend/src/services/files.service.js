@@ -1,6 +1,8 @@
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 import crypto from "node:crypto";
 import { and, asc, desc, eq, inArray, like } from "drizzle-orm";
 import { db } from "../db.js";
+import { filesUploaded } from "../metrics.js";
 import { files } from "../schema.js";
 import { HttpError } from "../utils/httpError.js";
 import * as authService from "./auth.service.js";
@@ -34,6 +36,32 @@ export async function listFiles(userId, { search, starredOnly }) {
 
 // Saves the details of files that Multer has already put in storage.
 export async function addFiles(userId, uploadedFiles) {
+  const tracer = trace.getTracer("dropbox-api");
+  return tracer.startActiveSpan("files.add", async (span) => {
+    span.setAttribute("files.count", uploadedFiles.length);
+    span.setAttribute(
+      "files.total_size_bytes",
+      uploadedFiles.reduce((total, file) => total + file.size, 0),
+    );
+
+    try {
+      const result = await addFilesAndFormat(userId, uploadedFiles);
+      filesUploaded.add(uploadedFiles.length);
+      return result;
+    } catch (error) {
+      span.recordException(error);
+      span.setStatus({
+        code: SpanStatusCode.ERROR,
+        message: error.message,
+      });
+      throw error;
+    } finally {
+      span.end();
+    }
+  });
+}
+
+async function addFilesAndFormat(userId, uploadedFiles) {
   try {
     // Check the new files fit in the user's storage quota
     const me = await authService.getMe(userId);
