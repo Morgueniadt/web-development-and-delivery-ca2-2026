@@ -98,6 +98,19 @@ jobs:
           aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$NEW_ARN" --force-new-deployment --deployment-configuration "deploymentCircuitBreaker={enable=true,rollback=true}" >/dev/null
           aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
 
+      - name: Configure ECS autoscaling
+        env:
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+        run: |
+          aws cloudformation deploy \
+            --template-file deploy/ecs-autoscaling.yml \
+            --stack-name dropbox-ecs-autoscaling \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              "ECSClusterName=$ECS_CLUSTER" \
+              "ECSServiceName=$ECS_SERVICE"
+
       - name: Build and deploy frontend
         env:
           FRONTEND_BUCKET: ${{ vars.FRONTEND_BUCKET }}
